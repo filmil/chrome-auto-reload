@@ -46,13 +46,14 @@ $("form").addEventListener("submit", async (event) => {
     return;
   }
   const bypassCache = $("bypass").checked;
+  const reloadNow = $("reloadNow").checked;
   try {
-    await send({ type: "start", tabId, seconds, bypassCache, jitter: jitter.seconds });
+    await send({ type: "start", tabId, seconds, bypassCache, jitter: jitter.seconds, reloadNow });
     // Remembered as the default for the next tab.
     await chrome.storage.local.set({
       last: {
         value: $("value").value, unit: $("unit").value, bypassCache,
-        jitter: String(jitter.seconds),
+        jitter: String(jitter.seconds), reloadNow,
       },
     });
     await refresh();
@@ -81,6 +82,7 @@ async function init() {
     $("unit").value = last.unit;
     $("bypass").checked = Boolean(last.bypassCache);
     $("jitter").value = last.jitter ?? "0";
+    $("reloadNow").checked = Boolean(last.reloadNow);
   }
   const state = await send({ type: "status", tabId });
   if (state.active) {

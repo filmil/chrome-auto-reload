@@ -58,9 +58,13 @@ async function showBadge(tabId) {
   if (!(await getConfig(tabId))) await stop(tabId);
 }
 
-async function start(tabId, seconds, bypassCache, jitter = 0) {
+// With reloadNow, the tab also reloads at once, with no jitter, and the
+// first interval counts from that reload. The alarm is set first, as when
+// an alarm fires, so the badge and the popup count from the same moment.
+async function start(tabId, seconds, bypassCache, jitter = 0, reloadNow = false) {
   await chrome.storage.session.set({ [alarmName(tabId)]: { seconds, bypassCache, jitter } });
   await schedule(tabId);
+  if (reloadNow) await chrome.tabs.reload(tabId, { bypassCache });
   await showBadge(tabId);
 }
 
@@ -136,7 +140,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
   if (sender.id !== chrome.runtime.id) return false;
   const handlers = {
     start: () => start(message.tabId, message.seconds, Boolean(message.bypassCache),
-      validJitter(message.jitter)),
+      validJitter(message.jitter), Boolean(message.reloadNow)),
     stop: () => stop(message.tabId),
     status: () => status(message.tabId),
   };
