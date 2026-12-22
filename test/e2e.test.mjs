@@ -87,6 +87,44 @@ test("reloads the tab on its alarm, and stops when told", { timeout: 120_000 }, 
   assert.equal(await worker.evaluate(() => chrome.alarms.getAll().then((a) => a.length)), 0);
 });
 
+// Waits up to a few seconds for the test page to have loaded `want` times.
+async function loadsBecome(want) {
+  const deadline = Date.now() + 5_000;
+  while (loads < want && Date.now() < deadline) await new Promise((r) => setTimeout(r, 100));
+  return loads;
+}
+
+test("reload now reloads the tab at once, and the next reload is an interval later",
+  async () => {
+    const tabId = await pageTabId();
+    // Without it, starting does not reload the tab.
+    let before = loads;
+    await worker.evaluate((id) => globalThis.autoReload.start(id, 60, false, 5), tabId);
+    try {
+      await new Promise((r) => setTimeout(r, 2_000));
+      assert.equal(loads, before, "the tab reloaded without reload now");
+    } finally {
+      await worker.evaluate((id) => globalThis.autoReload.stop(id), tabId);
+    }
+    // With it, the tab reloads once at once, with no jitter, and the first
+    // interval counts from that reload.
+    before = loads;
+    const started = Date.now();
+    await worker.evaluate((id) => globalThis.autoReload.start(id, 60, false, 5, true), tabId);
+    try {
+      assert.equal(await loadsBecome(before + 1), before + 1);
+      const state = await worker.evaluate((id) => globalThis.autoReload.status(id), tabId);
+      assert.equal(state.active, true);
+      assert.ok(state.due - started >= 59_000 && state.due - started <= 61_000,
+        `the next interval ends ${state.due - started} ms after the start`);
+      await new Promise((r) => setTimeout(r, 2_000));
+      assert.equal(loads, before + 1, "the tab reloaded more than once");
+    } finally {
+      await worker.evaluate((id) => globalThis.autoReload.stop(id), tabId);
+    }
+    assert.equal(await worker.evaluate(() => chrome.alarms.getAll().then((a) => a.length)), 0);
+  });
+
 // The badge text, waiting up to a few seconds for it to become `want`:
 // Chrome clears it on a reload, and the worker puts it back when the page
 // has loaded.
@@ -209,6 +247,21 @@ test("a stop any few steps into the setting of the next reload ends the reloads"
         `state left with the stop ${hops} calls behind`);
     }
   });
+
+test("the popup remembers reload now for the next tab", async () => {
+  const id = new URL(worker.url()).host;
+  await worker.evaluate(() => chrome.storage.local.set({
+    last: { value: "5", unit: "min", bypassCache: false, jitter: "0", reloadNow: true },
+  }));
+  const popup = await browser.newPage();
+  try {
+    await popup.goto(`chrome-extension://${id}/popup.html`);
+    await popup.waitForFunction(() => document.getElementById("reloadNow").checked);
+  } finally {
+    await popup.close();
+    await worker.evaluate(() => chrome.storage.local.remove("last"));
+  }
+});
 
 test("the popup refuses a jitter over 5 seconds", async () => {
   const id = new URL(worker.url()).host;

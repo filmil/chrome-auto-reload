@@ -47,6 +47,11 @@ show the next number up to 30 seconds late. The popup counts down to the
 next reload in seconds. **Stop** ends it; closing the tab
 does too. **Bypass the cache** reloads as Shift+Reload does.
 
+**Reload now, then start the timer** also reloads the tab at once when you
+press **Start** or **Restart**, and counts the first interval from that
+reload. That first reload has no random delay. The popup remembers the
+choice for the next tab, as it does the other settings.
+
 **Plus a random delay of up to** sets a jitter of 0 to 5 whole seconds:
 each reload then runs a new random time after its interval ends, anywhere
 from 0 up to that many seconds. Tabs that were started together then do
